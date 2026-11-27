@@ -94,3 +94,11 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
   music entry n. The only script with n = $0D (CD track 19) is at data sector $25D3, just before Richter's
   ending block ($25FF..$267F; Maria's is $2687..$2707), so track 19 likely belongs to another ending variant.
   The all-stages and 100%-maiden saves both gave the track-20 ending.
+
+## Chained play 2026-11-27
+- Starting from the Prologue with invincibility + one-hit bosses, random play clears stages and moves on by itself
+  (Prologue -> Stage 1 -> stage-clear tally -> Stage 2/2'). The tally screen and stage transitions were the last
+  big interpreted area (~300M instructions in one run); now recorded.
+- Endings: all-stages and 100%-maiden saves both load Richter's ending block ($25FF..), so the track-19 block
+  ($25D3) is chosen by something else (not the save's maiden flags).
+- Wine 9 aborts at startup in this container (double free), so Windows builds can't be smoke-tested here.
