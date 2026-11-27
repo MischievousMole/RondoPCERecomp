@@ -117,26 +117,44 @@ static long track_frame(pce_t *m, int track, int end) {
 }
 static uint8_t tobcd(int v) { return (uint8_t)(((v / 10) << 4) | (v % 10)); }
 
+/* CD audio position kept between cd_search and cd_play (System Card: a search leaves the head there, paused
+   unless the play flag was set; cd_play with start type $C0 plays from that position) */
+static long cd_cur = -1;
+
+static long cd_pos_arg(pce_t *m, uint8_t type, uint8_t a, uint8_t b, uint8_t c3, int end) {
+    switch (type & 0xC0) {
+    case 0x00: return ((long)a << 16) | (b << 8) | c3;
+    case 0x40: return msf_frame(a, b, c3);
+    case 0x80: return track_frame(m, bcd(a), end);
+    default:   return end ? track_frame(m, 999, 1) : cd_cur;
+    }
+}
+
 static void cd_play(pce_t *m, cpu6280 *c) {
     uint8_t st = ZP(m, BH), et = ZP(m, DH);
-    long s, e;
-    switch (st & 0xC0) {
-    case 0x00: s = (ZP(m, AL) << 16) | (ZP(m, AH) << 8) | ZP(m, BL); break;
-    case 0x40: s = msf_frame(ZP(m, AL), ZP(m, AH), ZP(m, BL)); break;
-    default:   s = track_frame(m, bcd(ZP(m, AL)), 0); break;
-    }
-    switch (et & 0xC0) {
-    case 0x00: e = (ZP(m, CL) << 16) | (ZP(m, CH) << 8) | ZP(m, DL); break;
-    case 0x40: e = msf_frame(ZP(m, CL), ZP(m, CH), ZP(m, DL)); break;
-    case 0x80: e = track_frame(m, bcd(ZP(m, CL)), 1); break;
-    default:   e = track_frame(m, 999, 1); break;
-    }
-    int mode = et & 0x0F;
+    long s = cd_pos_arg(m, st, ZP(m, AL), ZP(m, AH), ZP(m, BL), 0);
+    if ((st & 0xC0) != 0xC0) cd_cur = s;
+    if ((st & 0xC0) != 0xC0 && (st & 1)) { m->audio.cd_on = 0; c->a = 0; return; }   /* search only */
+    long e = cd_pos_arg(m, et, ZP(m, CL), ZP(m, CH), ZP(m, DL), 1);
+    int mode = et & 0x07;
+    static int last_mode = 2;
+    if (mode == 4) mode = last_mode; else last_mode = mode;
     int track = 0;
     for (int i = 0; i < m->ntoc; i++) if (s >= m->toc[i].start && s < m->toc[i].start + m->toc[i].frames) track = m->toc[i].track;
     if (m->verbose) fprintf(m->log, "  cd_play frames %ld-%ld (track %d) mode %d\n", s, e, track, mode);
     if (s >= 0 && e > s && mode != 0) cdda_play(&m->audio, s, e, mode == 1);
     m->cd_track = track;
+    c->a = 0;
+}
+
+/* cd_search: move to a position; BH bit 1 set = start playing there (to the end of the disc), else stay paused */
+static void cd_search(pce_t *m, cpu6280 *c) {
+    uint8_t st = ZP(m, BH);
+    long s = cd_pos_arg(m, st, ZP(m, AL), ZP(m, AH), ZP(m, BL), 0);
+    if (s >= 0) cd_cur = s;
+    if (m->verbose) fprintf(m->log, "  cd_search frame %ld %s\n", s, (st & 2) ? "play" : "pause");
+    if (s >= 0 && (st & 2)) cdda_play(&m->audio, s, track_frame(m, 999, 1), 0);
+    else m->audio.cd_on = 0;
     c->a = 0;
 }
 
@@ -321,7 +339,9 @@ static int bios_hle_exec(pce_t *m, cpu6280 *c, uint8_t id) {
     vdc_t *v = &m->vdc;
     switch (id) {
     case 3:  cd_read(m, c); break;                                  /* cd_read */
-    case 8: m->audio.cd_on = 0; c->a = 0; break;                    /* cd_pause */
+    case 8:                                                         /* cd_pause: keep the position for a $C0 resume */
+        if (m->audio.cd_on) cd_cur = (long)(m->audio.cd_pos / 588);
+        m->audio.cd_on = 0; c->a = 0; break;
     case 15:                                                        /* cd_fade: A = 0 restore, 8/C fade out (6 s / 2.5 s) */
         if (c->a == 0) { m->audio.cd_vol = 1.0f; m->audio.cd_fade = 0; m->audio.ad_vol = 1.0f; }
         else m->audio.cd_fade = -1.0f / (48000.0f * ((c->a & 4) ? 2.5f : 6.0f));
@@ -407,7 +427,8 @@ static int bios_hle_exec(pce_t *m, cpu6280 *c, uint8_t id) {
         if (m->verbose > 1) fprintf(m->log, "  %s adpcm %04X %s mode=%02X addr=%04X len=%u\n", names[id], ad, id == 18 ? "->" : "<-", mode, addr, n);
         c->a = 0; break;
     }
-    case 7: case 11: case 12: case 13: c->a = 0; break;                 /* cd_search, cd_dinfo, cd_contnts, cd_subrd */
+    case 7:  cd_search(m, c); break;
+    case 11: case 12: case 13: c->a = 0; break;                         /* cd_dinfo, cd_contnts, cd_subrd */
     case 20: case 21:                                                   /* ad_play / ad_cplay */
         if (id == 20) adpcm_play(&m->audio, m->adpcm, ZP(m, BL) | ZP(m, BH) << 8, ZP(m, AL) | ZP(m, AH) << 8, ZP(m, DH));
         if (m->verbose) fprintf(m->log, "  %s addr=%04X len=%04X rate=%02X mode=%02X\n", names[id],
