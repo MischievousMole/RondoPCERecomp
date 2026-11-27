@@ -73,3 +73,11 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
   (= from the current position) and search-only plays as the System Card does; no audible change in tests. Music table: bank 6A $1250, 6 bytes per song (MSF start/end);
   index $FF = no CD music (PSG music, e.g. the green hall from +$04/+$09 = $01).
 - CD tracks never reached so far: 17, 19, 21 (music table entries 3, 13, 19).
+
+## Stage 6/7, deaths 2026-11-27
+- Save bits per byte: bit 0 and bit 2 select stages (+$02: 1->track 9, 2->10, 4->11, 8->12; +$03: 1->13, 2->14,
+  4->15, 8->6; +$04: 1->Stage 6 (PSG music, no CD track; giant bat boss), 4->16; +$05/+$0A bit 0 -> final stage).
+- Boss health is $32B8 for every boss tried. Poking it to 1 on Stage 6 beats the bat, then Shaft's revived-boss
+  rush plays CD track 17 ("Den").
+- Death/game over: `PCE_POKE=9000-9999999:2098=01` (no invincibility) covers dying, lives lost and continue paths.
+- Still unreached: CD tracks 19 and 21; Maria.
