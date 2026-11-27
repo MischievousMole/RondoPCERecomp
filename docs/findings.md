@@ -69,7 +69,7 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
 - Dracula's health: $32B8 (max $5C), display copy $2742. `PCE_POKE=12500-9999999:32b8=01` + random play
   reaches the second form, his defeat, the ending cutscenes, credits (CD track 20) and THE END.
 - Music: the game pre-seeks the next song with cd_search (BH bit 1 clear = pause there), then starts it with
-  cd_play start type $C0 (= from the current position). Dracula's theme is track 18. The HLE now implements both
-  (before, $C0 was read as a track number). Music table: bank 6A $1250, 6 bytes per song (MSF start/end);
+  cd_play (MSF start). Dracula's theme is track 18. The HLE now implements cd_search, cd_play start type $C0
+  (= from the current position) and search-only plays as the System Card does; no audible change in tests. Music table: bank 6A $1250, 6 bytes per song (MSF start/end);
   index $FF = no CD music (PSG music, e.g. the green hall from +$04/+$09 = $01).
 - CD tracks never reached so far: 17, 19, 21 (music table entries 3, 13, 19).
