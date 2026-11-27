@@ -253,6 +253,20 @@ void pce_save_coverage(pce_t *m) {
 
 long g_sprite_ovf_lines;
 uint32_t *g_iprof; long g_ireason[4];   /* PCE_IPROF: interpreted instructions per physical address; reason: 0 no native overlay, 1 native disabled, 2 no progress, 3 trace */
+/* No translation for this exact bank image (its data differs): use one whose code bytes all match memory. */
+static int native_match_code(pce_t *m, uint8_t bank) {
+    int best = -1; long bestn = 0;
+    for (int k = 0; k < g_native_count; k++) {
+        const native_ovl_t *e = &g_native_table[k];
+        if (e->bank != bank) continue;
+        long n = 0; int ok = 1;
+        for (int i = 0; i < 0x2000 && ok; i++)
+            if (e->codemap[i >> 3] >> (i & 7) & 1) { if (pce_read(m, (uint32_t)bank << 13 | i) != e->code[n]) ok = 0; n++; }
+        if (ok && n > bestn) { best = k; bestn = n; }
+    }
+    return best;
+}
+
 static void run_cycles(pce_t *m, int budget) {
     int why = 0;
     cpu6280 *c = &m->cpu;
@@ -274,6 +288,7 @@ static void run_cycles(pce_t *m, int budget) {
                 ni = -1;
                 for (int k = 0; k < g_native_count; k++)
                     if (g_native_table[k].bank == m->ovl[oi].bank && g_native_table[k].hash == m->ovl[oi].hash) { ni = k; break; }
+                if (ni < 0) ni = native_match_code(m, m->ovl[oi].bank);
                 m->ovl_native[oi] = ni;
             }
             if (ni >= 0 && m->ovl_native_off[oi]) why = 1;

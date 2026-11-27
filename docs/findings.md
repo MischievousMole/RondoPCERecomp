@@ -81,3 +81,12 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
   rush plays CD track 17 ("Den").
 - Death/game over: `PCE_POKE=9000-9999999:2098=01` (no invincibility) covers dying, lives lost and continue paths.
 - Still unreached: CD tracks 19 and 21; Maria.
+
+## Maria 2026-11-27
+- Zero-page $9F is the player character (0 Richter, 1 Maria); the stage-clear routine uses it to pick the save
+  array (+$01..+$05 Richter, +$06..+$0A Maria; +$0B..+$14 maiden flags, summed into the completion %).
+  `PCE_POKE=8150-9999999:209f=01` plays any stage as Maria. Maria's ending plays CD track 21.
+- Maria's code first ran ~10% interpreted. Banks whose data (not code) differed per run kept getting new hashes;
+  the player now matches a translation by its code bytes when the whole-bank hash is new (`native_match_code`).
+- Stage 6 (+$04 bit 0) is the NES-boss rush; its music is CD track 17. CD track 19 is still unplaced.
+- Track 19 (music entry 13) is played by the cutscene script interpreter (script command -> JSR $40E4), not by a stage table; likely a scene not yet triggered.

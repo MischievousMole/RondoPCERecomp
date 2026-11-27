@@ -316,13 +316,14 @@ def main():
         total += n; tb += bails
         with open(os.path.join(out_dir, f'{fn}.c'), 'w') as f:
             f.write('#include "../recomp_rt.h"\n\n' + src + '\n')
-        table.append((bank, h, fn, codemap))
+        table.append((bank, h, fn, codemap, bytes(code[i] for i in range(0x2000) if codemap[i >> 3] >> (i & 7) & 1)))
     with open(os.path.join(out_dir, 'native_table.c'), 'w') as f:
         f.write('#include "../recomp_rt.h"\n\n')
-        for bank, h, fn, _ in table: f.write(f'int {fn}(cpu6280 *c, int budget);\n')
+        for bank, h, fn, _, _ in table: f.write(f'int {fn}(cpu6280 *c, int budget);\n')
         f.write('\nconst native_ovl_t g_native_table[] = {\n')
-        for bank, h, fn, cm in table:
-            f.write(f'  {{ 0x{bank:02X}, 0x{h:08X}u, {fn}, (const uint8_t[]){{' + ','.join(str(x) for x in cm) + '} },\n')
+        for bank, h, fn, cm, cb in table:
+            f.write(f'  {{ 0x{bank:02X}, 0x{h:08X}u, {fn}, (const uint8_t[]){{' + ','.join(str(x) for x in cm) + '}, '
+                    + '(const uint8_t[]){' + (','.join(str(x) for x in cb) or '0') + '} },\n')
         f.write('};\n')
         f.write(f'const int g_native_count = {len(table)};\n')
         f.write('const volatile_ent_t g_volatile[] = {\n')

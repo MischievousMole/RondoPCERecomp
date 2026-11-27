@@ -21,6 +21,8 @@ typedef struct native_ovl {
     uint8_t bank; uint32_t hash;
     int (*fn)(cpu6280 *c, int budget);
     const uint8_t *codemap;    /* bitmap of translated code bytes (self-modifying code detection) */
+    const uint8_t *code;       /* the bytes under codemap, in order: a bank whose data differs but whose code
+                                  matches these bytes runs this translation too */
 } native_ovl_t;
 extern const native_ovl_t g_native_table[];
 extern const int g_native_count;
