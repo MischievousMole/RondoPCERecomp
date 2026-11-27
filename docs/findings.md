@@ -90,3 +90,7 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
   the player now matches a translation by its code bytes when the whole-bank hash is new (`native_match_code`).
 - Stage 6 (+$04 bit 0) is the NES-boss rush; its music is CD track 17. CD track 19 is still unplaced.
 - Track 19 (music entry 13) is played by the cutscene script interpreter (script command -> JSR $40E4), not by a stage table; likely a scene not yet triggered.
+- Cutscene script: opcode table in bank 6B ($87F0 lengths, $8827 handlers); opcode 8 [08 tlo thi n] plays
+  music entry n. The only script with n = $0D (CD track 19) is at data sector $25D3, just before Richter's
+  ending block ($25FF..$267F; Maria's is $2687..$2707), so track 19 likely belongs to another ending variant.
+  The all-stages and 100%-maiden saves both gave the track-20 ending.
