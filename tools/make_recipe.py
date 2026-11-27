@@ -5,6 +5,14 @@ System Card banks (00-1F) are located in the System Card dump instead (R lines).
 import sys, os, glob, zlib
 sys.path.insert(0, os.path.dirname(__file__))
 from dis6280 import OP, M
+from discover import discover
+VOL = {}
+for line in open(os.path.join(os.path.dirname(__file__), 'volatile.txt')):
+    line = line.split('#')[0].strip()
+    if not line: continue
+    b, rest = line.split(':'); o, n = (rest.split('+') + ['1'])[:2]
+    VOL.setdefault(int(b, 16), set()).update(range(int(o, 16), int(o, 16) + int(n)))
+ndisc = 0
 ovl_dir, iso, out = sys.argv[1:4]
 disc = open(iso, 'rb').read()
 rom = open(sys.argv[4], 'rb').read()[-0x40000:] if len(sys.argv) > 4 else None
@@ -14,9 +22,11 @@ for covf in sorted(glob.glob(os.path.join(ovl_dir, 'cov_*.bin'))):
     if bank < 0x20 and rom is None: continue
     src = rom if bank < 0x20 else disc; tag = 'R' if bank < 0x20 else 'S'
     code = open(os.path.join(ovl_dir, f'bank_{key}.bin'), 'rb').read(); cov = open(covf, 'rb').read()
+    dsc = discover(code, cov, () if bank == 0xF8 else VOL.get(bank, ()))
+    ndisc += sum(bin(x).count('1') for x in dsc)
     need = bytearray(0x2000)
     for i in range(0x2000):
-        if cov[i >> 3] >> (i & 7) & 1:
+        if (cov[i >> 3] | dsc[i >> 3]) >> (i & 7) & 1:
             n = 1 + M[OP.get(code[i], ('NOP', 'imp'))[1]][0]
             for k in range(i, min(i + n, 0x2000)): need[k] = 1
     # runs of needed bytes
@@ -42,7 +52,7 @@ for covf in sorted(glob.glob(os.path.join(ovl_dir, 'cov_*.bin'))):
     segs.sort()
     crc = zlib.crc32(bytes(code[i] if need[i] else 0 for i in range(0x2000)))
     nseg += len(segs)
-    lines.append(f'O {key} {crc:08x} {cov.hex()}')
+    lines.append(f'O {key} {crc:08x} {cov.hex()} {dsc.hex()}')
     lines += [f'{tag} {o:04x} {n} {p:x}' for o, n, p in segs]
-open(out, 'w').write('# Rondo recomp overlay recipe: O bank_hash crc32(code bytes) coverage-bitmap / S bank_offset length disc_offset / R ... syscard_offset\n' + '\n'.join(lines) + '\n')
-print(f'{len([l for l in lines if l[0]=="O"])} overlays, {nseg} segments, {missing} bytes not found on disc')
+open(out, 'w').write('# Rondo recomp overlay recipe: O bank_hash crc32(code bytes) executed-bitmap discovered-bitmap / S bank_offset length disc_offset / R ... syscard_offset\n' + '\n'.join(lines) + '\n')
+print(f'{len([l for l in lines if l[0]=="O"])} overlays, {ndisc} instructions discovered, {nseg} segments, {missing} bytes not found on disc')

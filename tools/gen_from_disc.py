@@ -31,14 +31,15 @@ cur = None; bad = 0; n = 0
 def finish():
     global bad, n
     if cur is None: return
-    key, crc, cov, img = cur
+    key, crc, cov, img, dsc = cur
     if zlib.crc32(bytes(img)) != crc: print('CRC mismatch', key, '(different disc version?) - skipped'); bad += 1; return
     open(os.path.join(tmp, f'bank_{key}.bin'), 'wb').write(img)
     open(os.path.join(tmp, f'cov_{key}.bin'), 'wb').write(cov); n += 1
+    if dsc: open(os.path.join(tmp, f'dsc_{key}.bin'), 'wb').write(dsc)
 for line in open(os.path.join(here, '../recipe/overlays.txt')):
     if line[0] == 'O':
-        finish(); _, key, crc, cov = line.split()
-        cur = (key, int(crc, 16), bytes.fromhex(cov), bytearray(0x2000))
+        finish(); f = line.split(); key, crc, cov = f[1:4]
+        cur = (key, int(crc, 16), bytes.fromhex(cov), bytearray(0x2000), bytes.fromhex(f[4]) if len(f) > 4 else None)
     elif line[0] in 'SR':
         if line[0] == 'R' and rom is None: cur = None; continue
         if cur is None: continue

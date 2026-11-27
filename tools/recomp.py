@@ -125,35 +125,34 @@ def translate_insn(off, b, after_set, next_off):
         nv = 'v_ | c->a' if mn == 'TSB' else 'v_ & ~c->a'
         s.append(f'{{ {et} e_ = {e}; uint8_t v_ = {rd(mode, "e_")}; c->p = (c->p & ~(F_N|F_V|F_Z)) | (v_ & 0xC0) | ((v_ & c->a) ? 0 : F_Z); {wr(mode, "e_", "(uint8_t)(" + nv + ")")}; }}')
     elif mn == 'TST':
-        imm = b[1]
+        imm = B(b, 1)
         if mode in ('timm_zp', 'timm_zpx'):
-            e = f'0x{b[2]:02X}' if mode == 'timm_zp' else f'(uint8_t)(0x{b[2]:02X} + c->x)'
+            e = B(b, 2) if mode == 'timm_zp' else f'(uint8_t)({B(b, 2)} + c->x)'
             r = f'ZR({e})'; cyc = 7
         else:
-            w = b[2] | (b[3] << 8)
-            e = f'0x{w:04X}' if mode == 'timm_abs' else f'(uint16_t)(0x{w:04X} + c->x)'
+            e = W(b, 2) if mode == 'timm_abs' else f'(uint16_t)({W(b, 2)} + c->x)'
             r = f'MR({e})'; cyc = 8
-        s.append(f'{{ uint8_t v_ = {r}; c->p = (c->p & ~(F_N|F_V|F_Z)) | (v_ & 0xC0) | ((v_ & 0x{imm:02X}) ? 0 : F_Z); }}')
+        s.append(f'{{ uint8_t v_ = {r}; c->p = (c->p & ~(F_N|F_V|F_Z)) | (v_ & 0xC0) | ((v_ & {imm}) ? 0 : F_Z); }}')
     elif mode == 'rel' and mn in ('BPL','BMI','BVC','BVS','BCC','BCS','BNE','BEQ','BRA'):
         d = b[1] - 256 if b[1] > 127 else b[1]
-        tgt = off + 2 + d
+        tgt = off + 2 + d if 1 not in DYN else f'0x{off + 2:04X} + (int8_t){B(b, 1)}'
         cond = {'BPL':'!(c->p & F_N)','BMI':'(c->p & F_N)','BVC':'!(c->p & F_V)','BVS':'(c->p & F_V)',
                 'BCC':'!(c->p & F_C)','BCS':'(c->p & F_C)','BNE':'!(c->p & F_Z)','BEQ':'(c->p & F_Z)','BRA':'1'}[mn]
         s.append(f'if ({cond}) {{ cyc += 2; c->pc = (uint16_t)(wb + {tgt}); goto top; }}')
     elif mn == 'BSR':
         d = b[1] - 256 if b[1] > 127 else b[1]
-        tgt = off + 2 + d
+        tgt = off + 2 + d if 1 not in DYN else f'0x{off + 2:04X} + (int8_t){B(b, 1)}'
         s.append(f'{{ uint16_t r_ = (uint16_t)(wb + 0x{off + 1:04X}); cpu_push(c, r_ >> 8); cpu_push(c, r_ & 0xFF); }}')
         ex = f'c->pc = (uint16_t)(wb + {tgt}); goto top;'; cyc = 8
     elif mode == 'zrel':
         bit = int(mn[3]); d = b[2] - 256 if b[2] > 127 else b[2]
-        tgt = off + 3 + d
-        test = f'(ZR(0x{b[1]:02X}) >> {bit}) & 1'
+        tgt = off + 3 + d if 2 not in DYN else f'0x{off + 3:04X} + (int8_t){B(b, 2)}'
+        test = f'(ZR({B(b, 1)}) >> {bit}) & 1'
         cond = test if mn.startswith('BBS') else f'!({test})'
         cyc = 6
         s.append(f'if ({cond}) {{ cyc += 2; c->pc = (uint16_t)(wb + {tgt}); goto top; }}')
     elif mn.startswith('RMB') or mn.startswith('SMB'):
-        bit = int(mn[3]); z = f'0x{b[1]:02X}'
+        bit = int(mn[3]); z = B(b, 1)
         if mn.startswith('SMB'): s.append(f'ZW({z}, ZR({z}) | 0x{1 << bit:02X});')
         else: s.append(f'ZW({z}, ZR({z}) & 0x{(~(1 << bit)) & 0xFF:02X});')
         cyc = 7
@@ -211,8 +210,7 @@ def translate_insn(off, b, after_set, next_off):
         s.append('T = 1;')
         return s, cyc, 'SET'
     elif mn in ('TII','TDD','TIN','TIA','TAI'):
-        sa = b[1] | b[2] << 8; da = b[3] | b[4] << 8; n = b[5] | b[6] << 8
-        s.append(f'cyc += cpu_block(c, 0x{op:02X}, 0x{sa:04X}, 0x{da:04X}, 0x{n:04X});')
+        s.append(f'cyc += cpu_block(c, 0x{op:02X}, {W(b, 1)}, {W(b, 3)}, {W(b, 5)});')
         cyc = 0
     else:
         raise Bail(mn)
@@ -220,8 +218,10 @@ def translate_insn(off, b, after_set, next_off):
 
 VOLATILE = {}   # bank -> set of byte offsets the game patches at runtime (tools/volatile.txt)
 
-def translate_overlay(bank, h, code, cov):
+def translate_overlay(bank, h, code, cov, dsc=None):
     starts = [i for i in range(0x2000) if cov[i >> 3] >> (i & 7) & 1]
+    found = set(i for i in range(0x2000) if dsc and dsc[i >> 3] >> (i & 7) & 1) - set(starts)
+    starts = sorted(set(starts) | found)   # found: statically discovered, translated with a live check of their bytes
     lines = []
     fn = f'N_{bank:02X}_{h:08X}'
     labels = []
@@ -230,12 +230,15 @@ def translate_overlay(bank, h, code, cov):
         op = code[off]
         mn, mode = OP.get(op, ('NOP', 'imp'))
         n = 1 + M[mode][0]
-        if off + n > 0x2000 or op in (0xFB, 0x00):
+        if op in (0xFB, 0x00):
             continue
+        # an instruction that runs past the end of the bank reads its last operand bytes from the next window, live
         vol = VOLATILE.get(bank, ()) if bank not in RAM_BANKS else ()
-        insn[off] = bytes(code[off:off + n])
+        insn[off] = bytes(code[off:off + n]) + bytes(max(0, off + n - 0x2000))
         if off in vol: opchk[off] = code[off]   # opcode byte is patched at runtime: translate the observed one, checked live
-        dyn[off] = {i - off: f'MR((uint16_t)(wb + 0x{i:04X}))' for i in range(off + 1, off + n) if i in vol}
+        live = bank in RAM_BANKS or off in found
+        dyn[off] = {i - off: f'MR((uint16_t)(wb + 0x{i:04X}))' for i in range(off + 1, off + n) if i in vol or live or i >= 0x2000}
+        if live: opchk[off] = code[off]
     codemap = bytearray(1024)
     body = []
     bails = 0
@@ -247,8 +250,6 @@ def translate_overlay(bank, h, code, cov):
         DYN.clear(); DYN.update(dyn[off])
         try:
             mnm, mde = OP.get(b[0], ('NOP', 'imp'))
-            if DYN and (mde in ('rel', 'zrel') or mnm in ('TII','TDD','TIN','TIA','TAI','TST') or mnm.startswith(('RMB','SMB'))):
-                raise Bail('volatile operand')
             st, cyc, ex = translate_insn(off, b, after_set, nxt)
         except Bail as e:
             bails += 1
@@ -256,12 +257,9 @@ def translate_overlay(bank, h, code, cov):
         finally:
             pass
         for i in range(off, nxt):
-            if i - off not in DYN and i not in opchk: codemap[i >> 3] |= 1 << (i & 7)
+            if i - off not in DYN and i not in opchk and off not in found: codemap[i >> 3] |= 1 << (i & 7)
         labels.append(off)
         body.append(f'L{off:04X}: /* {b.hex()} */')
-        if bank in RAM_BANKS:   # code in RAM: run the translation only while the bytes are still the ones translated
-            chk = ' || '.join(f'MR((uint16_t)(wb + 0x{off + i:04X})) != 0x{b[i]:02X}' for i in range(len(b)))
-            body.append(f'  if ({chk}) {{ c->pc = (uint16_t)(wb + 0x{off:04X}); return cyc; }}')
         if off in opchk:
             body.append(f'  if (MR((uint16_t)(wb + 0x{off:04X})) != 0x{opchk[off]:02X}) {{ c->pc = (uint16_t)(wb + 0x{off:04X}); return cyc; }}')
         if bank == 0x00: body.append(f'  if (g_bios_icept[0x{off:04X}] >= 0) {{ c->pc = (uint16_t)(wb + 0x{off:04X}); return cyc; }}')
@@ -312,7 +310,9 @@ def main():
         if bank in SKIP_BANKS: continue
         code = open(os.path.join(ovl_dir, f'bank_{key}.bin'), 'rb').read()
         cov = open(covf, 'rb').read()
-        fn, src, codemap, n, bails = translate_overlay(bank, h, code, cov)
+        dp = os.path.join(ovl_dir, f'dsc_{key}.bin')
+        dsc = open(dp, 'rb').read() if os.path.exists(dp) else None
+        fn, src, codemap, n, bails = translate_overlay(bank, h, code, cov, dsc)
         total += n; tb += bails
         with open(os.path.join(out_dir, f'{fn}.c'), 'w') as f:
             f.write('#include "../recomp_rt.h"\n\n' + src + '\n')

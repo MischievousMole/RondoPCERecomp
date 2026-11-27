@@ -23,3 +23,18 @@ The trace harness records, per bank version, a snapshot (`bank_BB_HASH.bin`) and
 `PCE_NATIVE=1 PCE_DIFFTEST=N`: every Nth native call is replayed on the interpreter from a full machine snapshot;
 CPU registers, RAM, CD RAM, Super CD RAM, VRAM, VDC registers and palette are compared.
 2026-11-13: 3 random-play seeds x 40,000 frames, 271,692 checks, 0 failures, 99.9% of instructions native.
+
+## Full native coverage (0.6.x)
+- **System Card**: its banks are translated from the user's own dump (recipe `R` lines). Entry points the HLE
+  handles (`g_bios_icept`) exit native code so the HLE still runs them.
+- **Code in RAM** (bank F8) and **statically discovered code**: the opcode byte is checked live and every
+  operand is read live, which is exactly what the interpreter would execute. A wrong guess or rewritten code just
+  falls back to the interpreter for that instruction.
+- **Self-modifying code**: patched operand bytes (`tools/volatile.txt`) are read live; a patched opcode is checked
+  live; after any store, native code leaves if the store changed translated code (`g_ovl_epoch`). Writes of an
+  unchanged value no longer count as code changes.
+- **Instructions crossing a bank end** read their trailing operand bytes from the next window, live.
+- **Static discovery** (`tools/discover.py`, recipe 5th field): from recorded instructions it follows untaken
+  branches, fall-through paths and in-bank JSR/JMP targets (the bank's window is inferred from recorded calls).
+  Discovered code never marks bytes as code for SMC detection, so data writes can't be mistaken for code changes.
+- `tools/rekey.py` re-hashes recorded overlays after `volatile.txt` changes.
