@@ -102,3 +102,7 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
 - Endings: all-stages and 100%-maiden saves both load Richter's ending block ($25FF..), so the track-19 block
   ($25D3) is chosen by something else (not the save's maiden flags).
 - Wine 9 aborts at startup in this container (double free), so Windows builds can't be smoke-tested here.
+- Ending selection: the Dracula-defeat cutscene script's opcode 0 [00 t t n] stores n in $3C88 (69:551F);
+  6C:801F/8151 turns it into a scene list via the table at $9802 and loads the ending package (directory in
+  bank 6A at $7687: 5-byte entries [script ptr lo/hi, LBA+$0F32 lo/mid/hi]). The third ending's entries are
+  $769B (LBA $2577) and $76A0 (LBA $25D3, the track-19 script). Poking $3C88 alone does not switch it.
