@@ -106,3 +106,7 @@ transitions disable the BG, so the old renderer flashed red. Lines outside the a
   6C:801F/8151 turns it into a scene list via the table at $9802 and loads the ending package (directory in
   bank 6A at $7687: 5-byte entries [script ptr lo/hi, LBA+$0F32 lo/mid/hi]). The third ending's entries are
   $769B (LBA $2577) and $76A0 (LBA $25D3, the track-19 script). Poking $3C88 alone does not switch it.
+- Ending packages (bank 6A directory at $7687, pairs of [script ptr, LBA]): Richter $25FF+$265B (handler $7780),
+  Maria $2687+$26E3 (handler $76D9), third $2577+$25D3 (handler $76D9, Maria's). Ending scripts on disc start
+  with `00 00 00 00 01 00 00 00 08 00 00 nn`: $25D3 (nn = $0D, track 19), $25F3 (21), $267C (20), $2704 (21).
+  So the third ending is a Maria-side variant. Not triggered by: 100% save as Maria, save +$24, maiden bytes.
