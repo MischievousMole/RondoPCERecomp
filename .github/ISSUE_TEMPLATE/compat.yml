@@ -1,0 +1,22 @@
+name: Compatibility report
+description: How it runs on your PC, display or controller
+labels: [compatibility]
+body:
+  - type: input
+    id: version
+    attributes: {label: Version}
+    validations: {required: true}
+  - type: input
+    id: system
+    attributes: {label: System, description: "Windows version, CPU, GPU, display resolution and refresh rate, VRR on/off"}
+    validations: {required: true}
+  - type: input
+    id: controller
+    attributes: {label: Controller}
+  - type: dropdown
+    id: result
+    attributes: {label: Result, options: [Perfect, Playable with issues, Not playable]}
+    validations: {required: true}
+  - type: textarea
+    id: notes
+    attributes: {label: Notes, description: "Settings used, anything odd"}

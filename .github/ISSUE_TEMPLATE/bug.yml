@@ -1,0 +1,25 @@
+name: Bug report
+description: Something looks, sounds or plays wrong, or the game crashes
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: {label: Version, description: "Shown in the launcher corner and window title, e.g. 0.6.7"}
+    validations: {required: true}
+  - type: dropdown
+    id: build
+    attributes: {label: Build, options: [Standard, With screensaver, Built from source]}
+  - type: input
+    id: where
+    attributes: {label: Where in the game, description: "Stage, character (Richter/Maria), boss or scene"}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: What you expected and what you saw or heard instead}
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes: {label: rondo.log, description: "Drag the file in, or paste its contents (next to the exe)", render: text}
+  - type: input
+    id: system
+    attributes: {label: System, description: "Windows version, GPU, display refresh rate, controller"}
