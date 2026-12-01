@@ -51,6 +51,9 @@ F11 = fullscreen. All bindings (keyboard and controller) can be changed in the m
 - `extras/santable/` - optional screensaver (Quicksand font, SIL OFL)
 - `docs/` - findings, recompiler and video notes
 
+## License
+GPL-3.0 (see `LICENSE`). Third-party: SDL2 (zlib), Unscii 8 font (public domain), Quicksand font in `extras/santable` (SIL OFL).
+
 ## Legal
 This project contains no Konami code, graphics, audio or text. Akumajou Dracula X and Castlevania are trademarks of
 Konami. Not affiliated with or endorsed by Konami or NEC. Use only a disc and System Card you own.
